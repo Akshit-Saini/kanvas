@@ -1,0 +1,15 @@
+# Static site, no build step: Netlify serves this folder as it is.
+[build]
+  publish = "."
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Frame-Options = "DENY"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "strict-origin-when-cross-origin"
+
+[[headers]]
+  for = "/directory.json"
+  [headers.values]
+    Cache-Control = "public, max-age=3600"
