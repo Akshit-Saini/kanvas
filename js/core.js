@@ -122,7 +122,7 @@ async function loadProject(id) {
 }
 function migrateProject(p) {
   p.rooms ||= []; p.lines ||= []; p.versions ||= []; p.tasks ||= []; p.notes ||= []; p.follow ||= []; p.pay ||= { stages: [], rec: [] };
-  p.disc ||= { type: 'pct', v: 0 }; p.taxOv ||= {}; p.feeOv ||= {}; p.chOv ||= {}; p.secLump ||= {}; p.site ||= {}; p.client ||= {};
+  p.disc ||= { type: 'pct', v: 0 }; p.taxOv ||= {}; p.feeOv ||= {}; p.chOv ||= {}; p.secLump ||= {}; p.site ||= {}; p.client ||= {}; p.wg ||= [];
 }
 function deepMerge(base, over) {
   if (!over || typeof over !== 'object' || Array.isArray(over)) return over ?? base;
