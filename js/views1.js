@@ -29,7 +29,7 @@ async function onboarding() {
   if (ST.backend === 'cloud' && !S.studio.name) S.studio.name = Cloud.studio.name;
   const r = await dialog(`<form>
     <div class="row" style="gap:10px;margin-bottom:8px"><svg style="width:36px;height:36px" aria-hidden="true"><use href="#logo"/></svg><span class="wm">kanvas</span></div><h2>Set up your studio</h2>
-    <p class="sub">Four questions, then you are in. Everything here can be changed later in Studio setup.</p>
+    
     <div class="grid g2" style="margin-top:14px">
       ${fld('Studio name', 'name', S.studio.name, 'required placeholder="e.g. Aangan Interiors"')}
       ${sel('State you are registered in', 'state', S.studio.state, STATES)}
@@ -40,7 +40,7 @@ async function onboarding() {
       ${fld('Rate on execution work %', 'rate', S.tax.rate, 'type="number" step="any"')}
       ${fld('Rate on design fee %', 'feeRate', S.tax.feeRate, 'type="number" step="any"')}
     </div>
-    <p class="hint">Turnkey work is usually billed as a works contract at 18% and design fees at 18%. Your accountant should confirm the rates that apply to you.</p>
+    
     <h3 style="margin-top:18px">Design fee</h3>
     <div class="grid g3">
       ${sel('How do you charge it?', 'feemode', S.fee.mode, [['percent', '% of project value'], ['per_sqft', 'Per sq ft of carpet area'], ['fixed', 'Fixed amount'], ['per_room', 'Per room'], ['in_rates', 'Built into item rates'], ['none', 'No separate fee']])}
@@ -58,10 +58,10 @@ async function onboarding() {
   $('#brandName').textContent = S.studio.name || '';
 }
 
-const STABS = [['studio', 'Studio and brand'], ['tax', 'Tax'], ['fee', 'Design fee and charges'], ['margin', 'Margins and packages'], ['meas', 'Measurement rules'], ['docs', 'Quotes and invoices'], ['pay', 'Payment schedules'], ['pipe', 'Pipeline and team'], ['team', 'People and logins'], ['data', 'Backup and data']];
+const STABS = [['studio', 'Studio and brand'], ['tax', 'Tax'], ['fee', 'Design fee and charges'], ['margin', 'Margins and grades'], ['meas', 'Measurement rules'], ['docs', 'Quotes and invoices'], ['pay', 'Payment schedules'], ['pipe', 'Pipeline and team'], ['team', 'People and logins'], ['data', 'Backup and data']];
 function viewStudio() {
   const v = $('#view'); const t = UI.stab;
-  v.innerHTML = `<div class="top"><div><h1>Studio setup</h1><p class="sub">Your studio's own rules. Every quote uses these unless a project overrides them.</p></div></div>
+  v.innerHTML = `<div class="top"><div><h1>Studio setup</h1></div></div>
   <div class="tabs" role="tablist">${STABS.map(([k, n]) => `<button role="tab" data-tab="${k}" class="${k === t ? 'on' : ''}">${n}</button>`).join('')}</div>
   <div id="spane">${({ studio: paneStudio, tax: paneTax, fee: paneFee, margin: paneMargin, meas: paneMeas, docs: paneDocs, pay: panePay, pipe: panePipe, team: paneTeam, data: paneData })[t]()}</div>`;
   v.querySelector('.tabs').onclick = e => { const b = e.target.closest('[data-tab]'); if (b) { UI.stab = b.dataset.tab; viewStudio(); } };
@@ -123,7 +123,7 @@ function paneTax() {
   </div>
   <div class="grid" style="align-content:start">
     <div class="card soft"><h3>Live example</h3><p class="hint">A project of ${money(100000)} of work in Kitchen and Paint, with your current fee and charges.</p><div id="taxPrev"></div></div>
-    <div class="note i">GST rates changed under GST 2.0 from 22 September 2025, and the right rate depends on how you bill (works contract or separate supply). Have your accountant confirm the rates you set here.</div>
+    
   </div></div>
   ${T.mode === 'line' ? `<div class="card" style="margin-top:14px"><h3>Rate per category</h3><p class="hint">Leave blank to use ${esc(T.rate)}%. Single items can override these in the price list.</p>
     <div class="grid g3" style="margin-top:8px">${allCats().map(c => `<label class="f"><span>${esc(c.n)}</span><input type="number" step="any" data-cr="${esc(c.c)}" value="${esc(T.catRates?.[c.c] ?? '')}" placeholder="${esc(T.rate)}"></label>`).join('')}</div></div>` : ''}`;
@@ -161,7 +161,7 @@ function paneFee() {
    ${F.mode === 'percent' && F.base === 'cats' ? `<div style="margin-top:12px"><span class="hint">Categories the fee applies to</span><div class="chips" style="margin-top:6px">${allCats().map(c => `<button class="chip ${F.baseCats.includes(c.c) ? 'on' : ''}" data-fc="${esc(c.c)}">${esc(c.n)}</button>`).join('')}</div></div>` : ''}
   </div>
   <div class="grid" style="align-content:start">
-  <div class="card"><h3>Other charges</h3><p class="hint">Supervision, transport, contingency or anything you add to quotes. Switch on the ones you use by default; each project can switch them on or off.</p>
+  <div class="card"><h3>Other charges</h3>
    <div class="scroll"><table><thead><tr><th>On</th><th>Name</th><th>How</th><th class="r">Value</th><th>Taxed</th><th></th></tr></thead><tbody>
    ${ST.settings.charges.map((c, i) => `<tr><td><input type="checkbox" data-ch="${i}" data-k="on" ${c.on ? 'checked' : ''} aria-label="On by default"></td><td><input data-ch="${i}" data-k="name" value="${esc(c.name)}"></td>
    <td><select data-ch="${i}" data-k="mode">${[['percent', '% of work'], ['fixed', 'Fixed'], ['per_sqft', 'Per sq ft']].map(([a, b]) => `<option value="${a}" ${c.mode === a ? 'selected' : ''}>${b}</option>`).join('')}</select></td>
@@ -183,15 +183,28 @@ paneHooks.fee = el => {
 function paneMargin() {
   const P = ST.settings.pkg;
   return `<div class="grid g2"><div class="card"><h3>Margins</h3><div class="grid g2">
-    ${sIn('Cost as % of rate, when no cost is entered', 'margin.costPct', 'number', '', 'Used to estimate margin until you enter real costs on items')}
-    ${sIn('Target margin %', 'margin.target', 'number', '', 'Quotes under this show a warning to you, never to the client')}</div>
+    ${sIn('Cost as % of rate, when no cost is entered', 'margin.costPct', 'number')}
+    ${sIn('Target margin %', 'margin.target', 'number')}</div>
     <div style="margin-top:10px">${sIn('Warn me when a quote is under target', 'margin.warn', 'checkbox')}</div></div>
-  <div class="card"><h3>Packages</h3><p class="hint">Grades switch every line's specification and rate in one click. Per sq ft rates are used when a project is priced by carpet area.</p>
-   <div class="scroll"><table><thead><tr><th>Grade</th><th>Name</th><th class="r">Rate per sq ft</th></tr></thead><tbody>${GR.map(g => `<tr><td>${g}</td><td>${sIn('', 'pkg.names.' + g).replace('<span></span>', '')}</td><td>${sIn('', 'pkg.rates.' + g, 'number').replace('<span></span>', '')}</td></tr>`).join('')}</tbody></table></div>
-   <div style="margin-top:10px">${sSel('Default grade for new projects', 'pkg.defaultGrade', GR.map(g => [g, P.names[g]]))}</div></div></div>`;
+  <div class="card"><h3>Grades</h3>
+   <div class="scroll"><table><thead><tr><th>Name</th><th class="r">Package rate per sq ft</th><th></th></tr></thead><tbody>${grades().map(g => `<tr><td>${sIn('', 'pkg.names.' + g).replace('<span></span>', '')}</td><td>${sIn('', 'pkg.rates.' + g, 'number').replace('<span></span>', '')}</td><td>${grades().length > 1 ? `<button class="btn s g d" data-grdel="${g}" aria-label="Remove grade">✕</button>` : ''}</td></tr>`).join('')}</tbody></table></div>
+   <div class="row" style="margin-top:8px"><button class="btn s" id="grAdd">+ Add grade</button><span class="sp" style="flex:1"></span>${sSel('Default for new projects', 'pkg.defaultGrade', grades().map(g => [g, gname(g)]))}</div></div></div>`;
 }
+paneHooks.margin = el => {
+  el.addEventListener('click', async e => {
+    const P = ST.settings.pkg; P.order ||= grades().slice();
+    if (e.target.id === 'grAdd') { const g = 'G' + uid().slice(0, 5); P.order.push(g); P.names[g] = 'New grade'; P.rates[g] = 0; saveSettings(); viewStudio(); }
+    const d = e.target.closest('[data-grdel]'); if (d) {
+      const g = d.dataset.grdel; if (!await confirmBox(`Remove the grade "${gname(g)}"? Options tagged with it become untagged.`, 'Remove', true)) return;
+      P.order = P.order.filter(x => x !== g); delete P.names[g]; delete P.rates[g];
+      if (P.defaultGrade === g) P.defaultGrade = P.order[0];
+      Object.values(ST.lib.items).forEach(it => it.vars.forEach(v => { if (v.g === g) v.g = ''; })); saveLib();
+      saveSettings(); viewStudio();
+    }
+  });
+};
 function paneMeas() {
-  return `<p class="sub" style="margin-bottom:14px">Defaults follow the Indian Standard method of measurement (IS 1200) and common studio practice. Change any of them to match how you measure.</p>
+  return `
   <div class="grid g2"><div class="card"><h3>Walls and paint</h3><div class="grid g2">
    ${sSel('Openings in walls', 'meas.opening', [['is1200', 'IS 1200: by size of opening'], ['all', 'Deduct every opening'], ['none', 'Deduct nothing']])}
    ${sIn('No deduction up to (sq ft)', 'meas.small', 'number', '', 'IS 1200 Pt 13: 0.5 sq m = 5.38 sq ft')}
@@ -225,7 +238,7 @@ function paneDocs() {
    <div style="margin-top:10px">${sIn('Note on invoices', 'invoice.note')}</div></div></div>`;
 }
 function panePay() {
-  return `<p class="sub" style="margin-bottom:12px">Templates for how clients pay. Projects copy a template and can change it.</p><div class="grid g2">${ST.settings.payTpl.map((t, ti) => {
+  return `<div class="grid g2">${ST.settings.payTpl.map((t, ti) => {
     const sum = t.stages.reduce((s, x) => s + num(x.p), 0);
     return `<div class="card"><div class="row"><input data-pt="${ti}" data-k="name" value="${esc(t.name)}" style="font-weight:600;flex:1"><button class="btn s g d" data-ptdel="${ti}">Delete</button></div>
     <table style="margin-top:8px"><thead><tr><th>Stage</th><th class="r">%</th><th></th></tr></thead><tbody>${t.stages.map((s, si) => `<tr><td><input data-pt="${ti}" data-si="${si}" data-k="n" value="${esc(s.n)}"></td><td><input type="number" step="any" style="width:80px;text-align:right" data-pt="${ti}" data-si="${si}" data-k="p" value="${esc(s.p)}"></td><td><button class="btn s g" data-ptsd="${ti}:${si}" aria-label="Remove stage">✕</button></td></tr>`).join('')}</tbody></table>

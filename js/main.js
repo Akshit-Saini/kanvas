@@ -19,6 +19,7 @@ async function route() {
   const top = h.startsWith('p-') ? 'projects' : h;
   $$('#rail a').forEach(a => a.classList.toggle('on', a.dataset.r === top));
   window.scrollTo(0, 0);
+  $('#view').onclick = null; $('#view').onchange = null; $('#view').oninput = null;
   try {
     if (h.startsWith('p-')) { const m = h.match(/^p-([a-z0-9]+)(?:-([a-z]+))?$/); if (m) return await viewProject(m[1], m[2]); }
     (({ today: viewToday, leads: viewLeads, projects: viewProjects, prices: viewPrices, studio: viewStudio })[h] || viewToday)();

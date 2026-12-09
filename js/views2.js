@@ -21,25 +21,32 @@ function viewPrices() {
   $('.tree', v).onclick = e => { const b = e.target.closest('[data-c]'); if (b) { UI.cat = b.dataset.c || null; viewPrices(); } };
   $('#newCat', v).onclick = async e => { e.stopPropagation(); const r = await dialog(`<form><h2>New category</h2><div class="grid g2">${fld('Name', 'n', '', 'required')}${fld('Short code (3 letters)', 'c', '', 'required maxlength="5"')}${sel('Site stage', 's', '7 Carpentry', D.seq.map(s => s[0]))}${fld('Subcategories (comma separated)', 'subs', 'General')}</div><div class="acts"><button class="btn" type="button" data-close="x">Cancel</button><button class="btn p">Add</button></div></form>`); if (!r) return; const c = r.c.toUpperCase().replace(/[^A-Z]/g, ''); if (catOf(c).n !== c || CAT[c]) { toast('That code is taken'); return; } ST.lib.cats.push({ c, n: r.n, s: r.s, t: 'General', h: '9954', g: 18, subs: r.subs.split(',').map(x => x.trim()).filter(Boolean), d: '' }); saveLib(); UI.cat = c; viewPrices(); };
   const q = $('#plq', v); q.oninput = () => { clearTimeout(q._t); q._t = setTimeout(() => { UI.plq = q.value; viewPrices(); const n = $('#plq'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 250); };
-  v.addEventListener('click', e => {
-    const f = e.target.closest('[data-pf]'); if (f) { UI.pf = f.dataset.pf; viewPrices(); }
-    const ed = e.target.closest('[data-ed]'); if (ed) editItem(ed.dataset.ed).then(viewPrices);
-  });
-  $('#newIt', v).onclick = () => editItem(null, { cat: UI.cat }).then(viewPrices);
+  // one handler per render: #view outlives each render, so addEventListener here stacked a copy per redraw
+  v.onclick = e => {
+    const f = e.target.closest('[data-pf]'); if (f) { UI.pf = f.dataset.pf; viewPrices(); return; }
+    const ed = e.target.closest('[data-ed]'); if (ed) { e.stopPropagation(); openEditor(ed.dataset.ed); }
+  };
+  $('#newIt', v).onclick = async () => { if (EDITING) return; EDITING = true; try { await editItem(null, { cat: UI.cat }); } finally { EDITING = false; } viewPrices(); };
   $('#qp', v).onclick = quickPrice;
   $('#imp', v).onclick = importFlow;
+}
+let EDITING = false;
+async function openEditor(code) { // one editor at a time
+  if (EDITING) return; EDITING = true;
+  try { await editItem(code); } finally { EDITING = false; }
+  if ((location.hash || '').slice(1) === 'prices') viewPrices();
 }
 async function editItem(code, preset = {}) {
   const it = code ? clone(getItem(code)) : { code: 'X-' + uid(), cat: preset.cat || allCats()[0].c, sub: '', name: preset.name || '', unit: preset.unit || 'nos', f: 'NOS', basis: 'SI', hsn: '', gst: null, waste: 0, note: '', vars: [{ n: preset.spec || 'Standard', g: '', rate: preset.rate ?? null, cost: null }], fav: false, custom: true };
   const T = ST.settings.tax;
-  const vrow = (x, i) => `<tr><td><input data-v="${i}" data-k="n" value="${esc(x.n)}"></td><td><select data-v="${i}" data-k="g"><option value="">Any</option>${GR.map(g => `<option value="${g}" ${x.g === g ? 'selected' : ''}>${esc(ST.settings.pkg.names[g])}</option>`).join('')}</select></td><td><input type="number" step="any" data-v="${i}" data-k="rate" value="${esc(x.rate ?? '')}" style="width:110px;text-align:right" placeholder="Rate"></td><td><input type="number" step="any" data-v="${i}" data-k="cost" value="${esc(x.cost ?? '')}" style="width:100px;text-align:right" placeholder="${esc(x.rate ? r2(x.rate * ST.settings.margin.costPct / 100) : 'Cost')}"></td><td><button type="button" class="btn s g d" data-vdel="${i}" aria-label="Remove option">✕</button></td></tr>`;
+  const vrow = (x, i) => `<tr><td><input data-v="${i}" data-k="n" value="${esc(x.n)}"></td><td><select data-v="${i}" data-k="g"><option value="">Any</option>${grades().map(g => `<option value="${g}" ${x.g === g ? 'selected' : ''}>${esc(gname(g))}</option>`).join('')}</select></td><td><input type="number" step="any" data-v="${i}" data-k="rate" value="${esc(x.rate ?? '')}" style="width:110px;text-align:right" placeholder="Rate"></td><td><input type="number" step="any" data-v="${i}" data-k="cost" value="${esc(x.cost ?? '')}" style="width:100px;text-align:right" placeholder="${esc(x.rate ? r2(x.rate * ST.settings.margin.costPct / 100) : 'Cost')}"></td><td><button type="button" class="btn s g d" data-vdel="${i}" aria-label="Remove option">✕</button></td></tr>`;
   const html = () => `<form><div class="row"><h2 style="margin:0;flex:1">${code ? esc(it.name) : 'New item'}</h2><label class="c"><input type="checkbox" name="fav" ${it.fav ? 'checked' : ''}> Favourite</label></div>
    <div class="grid g3" style="margin-top:12px">${fld('Name', 'name', it.name, 'required')}${sel('Category', 'cat', it.cat, allCats().map(c => [c.c, c.n]))}<label class="f"><span>Subcategory</span><input name="sub" value="${esc(it.sub)}" list="subl"></label>
    <label class="f"><span>Unit</span><input name="unit" value="${esc(it.unit)}" list="unitl" required></label>
    ${sel('Quantity from', 'f', it.f, D.formulas.map(f => [f[0], f[0] + ': ' + f[1].slice(0, 60)]))}${sel('Basis', 'basis', it.basis, Object.entries(BASIS))}
    ${fld('HSN or SAC', 'hsn', it.hsn)}${fld(`${esc(T.name)} % for this item`, 'gst', it.gst ?? '', `type="number" step="any" placeholder="${esc(T.catRates?.[it.cat] ?? T.rate)} (default)"`)}${fld('Wastage %', 'waste', it.waste, 'type="number" step="any"')}</div>
    <datalist id="unitl">${D.units.map(u => `<option>${esc(u)}</option>`).join('')}</datalist><datalist id="subl">${(catOf(it.cat).subs || []).map(s => `<option>${esc(s)}</option>`).join('')}</datalist>
-   <h3 style="margin-top:16px">Options and prices</h3><p class="hint">Each option is a specification with its own rate, in your unit. Tag an option with a grade so packages can switch to it.</p>
+   <h3 style="margin-top:16px">Options and prices</h3>
    <div class="scroll"><table><thead><tr><th>Specification</th><th>Grade</th><th class="r">Rate per ${esc(it.unit)}</th><th class="r">Your cost</th><th></th></tr></thead><tbody id="vt">${it.vars.map(vrow).join('')}</tbody></table></div>
    <button type="button" class="btn s" id="vadd" style="margin-top:6px">+ Add option</button>
    <div class="grid g2" style="margin-top:12px">${fld('Other names (for search)', 'syn', it.syn || '', 'placeholder="e.g. POP, false roof"')}${fld('Note', 'note', it.note || '')}</div>
@@ -64,10 +71,10 @@ async function editItem(code, preset = {}) {
   ST.lib.items[it.code] = it; saveLib(); buildSearch(); toast('Saved to your price list');
   return it;
 }
-function ensureGrades(it) {
-  if (it.vars.some(v => v.g)) return;
-  const base = it.vars[0]?.n || it.name;
-  it.vars.splice(0, 0, ...GR.map(g => ({ n: base + ', ' + ST.settings.pkg.names[g].toLowerCase(), g, rate: null, cost: null })));
+function ensureGrades(it) { // one option per studio grade, added only where missing
+  const base = it.vars.find(v => !v.g)?.n || it.vars[0]?.n || it.name;
+  const missing = grades().filter(g => !it.vars.some(v => v.g === g));
+  it.vars.splice(0, 0, ...missing.map(g => ({ n: base + ', ' + (gname(g) || g).toLowerCase(), g, rate: null, cost: null })));
 }
 async function quickPrice() {
   const codes = [...new Set(D.tpl.map(t => t[1]).concat(Object.values(ST.lib.items).filter(i => i.fav).map(i => i.code)))];
@@ -76,8 +83,8 @@ async function quickPrice() {
   const gv = (it, g) => it.vars.find(v => v.g === g)?.rate ?? '';
   const r = await dialog(`<form><h2>Quick price setup</h2><p class="sub">The ${rows.length} items that room templates use most. Type your rate for each grade you sell; leave the rest blank. No spreadsheet needed.</p>
    <input type="search" id="qpf" placeholder="Filter" style="margin:10px 0;max-width:300px">
-   <div class="scroll" style="max-height:58vh"><table><thead><tr><th>Item</th><th>Unit</th>${GR.map(g => `<th class="r">${esc(N[g])}</th>`).join('')}</tr></thead><tbody>
-   ${rows.map(it => `<tr data-h="${esc((it.name + ' ' + catOf(it.cat).n).toLowerCase())}"><td><b>${esc(it.name)}</b><div class="hint">${esc(catOf(it.cat).n)}</div></td><td>${esc(it.unit)}</td>${GR.map(g => `<td class="r"><input type="number" step="any" name="${esc(it.code)}|${g}" value="${esc(gv(it, g))}" style="width:100px;text-align:right"></td>`).join('')}</tr>`).join('')}
+   <div class="scroll" style="max-height:58vh"><table><thead><tr><th>Item</th><th>Unit</th>${grades().map(g => `<th class="r">${esc(N[g])}</th>`).join('')}</tr></thead><tbody>
+   ${rows.map(it => `<tr data-h="${esc((it.name + ' ' + catOf(it.cat).n).toLowerCase())}"><td><b>${esc(it.name)}</b><div class="hint">${esc(catOf(it.cat).n)}</div></td><td>${esc(it.unit)}</td>${grades().map(g => `<td class="r"><input type="number" step="any" name="${esc(it.code)}|${g}" value="${esc(gv(it, g))}" style="width:100px;text-align:right"></td>`).join('')}</tr>`).join('')}
    </tbody></table></div><div class="acts"><button type="button" class="btn" data-close="x">Cancel</button><button class="btn p">Save prices</button></div></form>`, { wide: true, onOpen: w => { $('#qpf', w).oninput = e => { const q = e.target.value.toLowerCase(); $$('tr[data-h]', w).forEach(tr => tr.hidden = !tr.dataset.h.includes(q)); }; } });
   if (!r) return;
   let n = 0;
@@ -126,7 +133,7 @@ function matchRow(name, spec) {
 }
 async function importFlow() {
   const sample = window.claude ? await claude.use('sample').catch(() => null) : null;
-  const r = await dialog(`<h2>Import prices</h2><p class="sub">Bring rates from any file you have. Nothing is saved until you check the matches.</p>
+  const r = await dialog(`<h2>Import prices</h2>
    <div class="grid g2" style="margin-top:12px">
     <div class="card"><h3>From a file</h3><p class="hint">CSV from Excel or Google Sheets (File, Save as CSV). Any column order, any headings.</p><input type="file" id="impFile" accept=".csv,.tsv,.txt,text/csv"></div>
     <div class="card"><h3>Paste from Excel</h3><p class="hint">Select the cells in Excel, copy, and paste here with the heading row.</p><textarea id="impPaste" placeholder="Item&#9;Unit&#9;Rate"></textarea><button class="btn s" id="impGo" style="margin-top:6px">Read the paste</button></div>
@@ -161,7 +168,7 @@ async function importFlow() {
     return { name, spec, unit: normUnit(g(rw, 'unit')), rate: num(g(rw, 'rate')), cost: g(rw, 'cost') === '' ? null : num(g(rw, 'cost')), catText: g(rw, 'cat'), match: m && m.conf >= .5 ? m.it.code : '', conf: m?.conf || 0, guess: m?.it, on: true };
   });
   const catGuess = t => { const tl = String(t || '').toLowerCase(); const c = allCats().find(c => tl && (c.n.toLowerCase().includes(tl) || tl.includes(c.n.toLowerCase().split(' ')[0]))); return c?.c || 'DCR'; };
-  const rr = await dialog(`<h2>Check the matches</h2><p class="sub">Matched rows update that item's price. Unmatched rows become new items in your price list. Untick anything to skip it.</p>
+  const rr = await dialog(`<h2>Check the matches</h2>
    <div class="scroll" style="max-height:60vh;margin-top:10px"><table><thead><tr><th></th><th>From your file</th><th>Unit</th><th class="r">Rate</th><th>Goes to</th></tr></thead><tbody>
    ${rows.map((x, i) => `<tr><td><input type="checkbox" data-on="${i}" checked aria-label="Import this row"></td><td><b>${esc(x.name)}</b>${x.spec ? `<div class="hint">${esc(x.spec)}</div>` : ''}</td><td>${esc(x.unit)}</td><td class="r">${money(x.rate)}</td>
    <td><select data-m="${i}"><option value="">New item in ${esc(catOf(catGuess(x.catText)).n)}</option>${x.guess ? `<option value="${esc(x.guess.code)}" ${x.match ? 'selected' : ''}>${esc(x.guess.name)} (${Math.round(x.conf * 100)}% sure)</option>` : ''}</select></td></tr>`).join('')}

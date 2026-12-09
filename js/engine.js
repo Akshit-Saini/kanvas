@@ -1,5 +1,8 @@
 /* engine: directory, price list, measurement (IS 1200 defaults), quote totals with studio-defined tax and fees */
-const GR = ['E', 'P', 'L'];
+const BASE_GR = ['E', 'P', 'L'];
+/* grades are the studio's own: names, order and per sq ft rates live in settings.pkg */
+const grades = () => { const P = ST.settings?.pkg || {}; const o = (P.order || BASE_GR).filter(g => P.names?.[g] != null); return o.length ? o : BASE_GR; };
+const gname = g => ST.settings?.pkg?.names?.[g] || '';
 const BASIS = { SI: 'Supply and install', S: 'Supply only', L: 'Labour only', SV: 'Service' };
 const ROOM_F = ['FA', 'WAN', 'WAH', 'CA', 'CA_PERIPH', 'CPER', 'SKR', 'OPN', 'OPN_CURTAIN'];
 const STAGE_DAYS = [2, 4, 7, 3, 8, 6, 6, 20, 8, 6, 7, 2];
@@ -17,7 +20,7 @@ function catOf(code) { return CAT[code] || (ST.lib.cats || []).find(c => c.c ===
 function baseItem(code) {
   const d = DIR[code]; if (!d) return null;
   const vars = [];
-  if (PKG[code]) for (const g of GR) vars.push({ n: PKG[code].map(r => r[g]).filter(x => x && x !== 'None').join(', ') || ST.settings.pkg.names[g], g, rate: null, cost: null });
+  if (PKG[code]) for (const g of grades().filter(g => BASE_GR.includes(g))) vars.push({ n: PKG[code].map(r => r[g]).filter(x => x && x !== 'None').join(', ') || ST.settings.pkg.names[g], g, rate: null, cost: null });
   d.dv.forEach(n => vars.push({ n, g: '', rate: null, cost: null }));
   if (!vars.length) vars.push({ n: 'Standard', g: '', rate: null, cost: null });
   return { code, cat: d.cat, sub: d.sub, name: d.name, unit: d.unit, f: d.f, basis: d.basis, hsn: d.hsn, gst: null, waste: d.waste, note: d.note, attrs: d.attrs, vars, fav: false };
@@ -40,11 +43,11 @@ function seedDemo() {
     let gv = it.vars.filter(v => v.g);
     if (!gv.length) {
       const dv = it.vars.slice(0, 3);
-      if (dv.length === 3) dv.forEach((v, i) => v.g = GR[i]);
-      else { it.vars.splice(0, 0, ...GR.map(g => ({ n: (it.vars[0]?.n || it.name) + ', ' + ST.settings.pkg.names[g].toLowerCase(), g, rate: null, cost: null }))); }
+      if (dv.length === 3) dv.forEach((v, i) => v.g = BASE_GR[i]);
+      else { it.vars.splice(0, 0, ...BASE_GR.map(g => ({ n: (it.vars[0]?.n || it.name) + ', ' + (gname(g) || g).toLowerCase(), g, rate: null, cost: null }))); }
       gv = it.vars.filter(v => v.g);
     }
-    gv.forEach(v => { v.rate = rates[GR.indexOf(v.g)]; });
+    gv.forEach(v => { const i = BASE_GR.indexOf(v.g); if (i >= 0) v.rate = rates[i]; });
   }
 }
 function buildSearch() {
@@ -145,9 +148,10 @@ function makeLine(it, room, p, rule, on = true) {
   return { id: uid(), code: it.code, room: room || '', name: it.name, vi, spec: v.n || '', unit: it.unit, rule: rule || DEFAULT_RULE[it.f] || '', auto: !!(rule || DEFAULT_RULE[it.f]), qty: 1, rate: v.rate ?? null, cost: v.cost ?? null, sec: it.cat, on, gst: null, waste: it.waste || 0, note: '', lock: false };
 }
 function applyTemplate(p, room) {
-  for (const t of TPL[room.type] || []) {
+  for (const t of TPL[room.type] || []) { // core items only; the rest are offered as suggestions
+    if (t.opt) continue;
     const it = getItem(t.code); if (!it) continue;
-    p.lines.push(makeLine(it, room.id, p, t.rule, !t.opt));
+    p.lines.push(makeLine(it, room.id, p, t.rule, true));
   }
 }
 function setGrade(p, g) {
@@ -247,7 +251,7 @@ function projectTotals(p, opts = {}) {
   const rev = tax.inclusive ? after - comps.slice(0, comps.length - charges.length - (feeAmt ? 1 : 0)).reduce((s, c) => s + c.amt * (tax.on ? c.rate : 0) / (100 + (tax.on ? c.rate : 0)), 0) : after;
   const margin = rev ? (rev - cost) / rev : 0;
   const itemPrice = itemSub;
-  return { calc, secs: Object.values(secs), itemSub, sub, disc, after, f, charges, fee: { amt: feeAmt, label: fee.label, mode: fee.mode, value: fee.value, show: fee.show }, taxLines, taxTotal, taxable: base0 - (tax.inclusive ? taxTotal : 0), raw, roundOff: grand - raw, grand, cost, margin, unpriced, carpet, pkgRate, intra, tax, itemPrice, perSqft: carpet ? grand / carpet : 0 };
+  return { rev, calc, secs: Object.values(secs), itemSub, sub, disc, after, f, charges, fee: { amt: feeAmt, label: fee.label, mode: fee.mode, value: fee.value, show: fee.show }, taxLines, taxTotal, taxable: base0 - (tax.inclusive ? taxTotal : 0), raw, roundOff: grand - raw, grand, cost, margin, unpriced, carpet, pkgRate, intra, tax, itemPrice, perSqft: carpet ? grand / carpet : 0 };
 }
 function marginState(t) {
   const tgt = ST.settings.margin.target / 100;
@@ -264,7 +268,7 @@ function diffLines(a, b) {
 }
 function snapshotLines(p) {
   const t = projectTotals(p);
-  return p.lines.map(l => ({ ...l, _q: t.calc[l.id].qty, _a: l.on ? t.calc[l.id].amt : 0, _rn: p.rooms.find(r => r.id === l.room)?.name || 'Whole home' }));
+  return p.lines.map(l => ({ ...l, _q: t.calc[l.id].qty, _a: l.on ? t.calc[l.id].amt : 0, _rn: p.rooms.find(r => r.id === l.room)?.name || 'Whole home', _wn: (p.wg || []).find(g => g.id === l.wg && (g.room || '') === (l.room || ''))?.name || '' }));
 }
 function genTasks(p, start) {
   const stages = new Set(p.lines.filter(l => l.on).map(l => catOf(l.sec).s).filter(Boolean));
